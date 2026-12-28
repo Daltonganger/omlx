@@ -11,50 +11,57 @@ Dit plan werkt het projectvoorstel "Universele AI-manager voor Apple Silicon" ui
 De volgorde verandert wel:
 
 1. **Eerst meten, dan bouwen.** Splash 1.9.3 is al getest op een M5 Max met 32 GPU-cores en 36 GB, precies onze Mac Studio. Het haalt daar snelheden die LookAtMyQuant (LAMQ) niet publiceert.
-2. **LAMQ bouwen we alleen als het een meetbaar gat vult.** Dat gat is waarschijnlijk geheugen: draaien naast Colima.
+2. **Sushi en LAMQ allebei meenemen in de vergelijking.** Sushi (`beamivalice/sushi`) is zero-Python (Zig + native Metal), MIT, M5-geoptimaliseerd en biedt API-sleutels. Beide testen we alleen voor het meetbare gat: draaien naast Colima.
 3. **LAMQ koppelen we als los proces**, via `lamq serve`. De bestaande PR laadt het in het oMLX-proces en mist daardoor tool calling en prompt-cache.
 4. **DeepSeek V4.1 Flash valt af** voor deze Macs.
-5. **De generieke engine-laag stemmen we eerst af met de maintainer.** Zonder zijn akkoord wordt het een fork die we zelf moeten onderhouden.
+5. **Reken niet op een snelle merge van een generieke engine-laag.** PR #4572 (Sushi) staat al sinds 15 oktober open; als Sushi al blijft hangen, maken losse PR's voor LAMQ of OXIL vrijwel geen kans. De realistische standaardroute tot upstream beweegt is een losse engine naast oMLX (of achter `llama-swap`), niet een eigen fork.
+6. **Een kleine `NemoChonk`-PR is niet meer nodig:** [PR #7185](https://github.com/jundot/omlx/pull/7185) (28 december) voegt Mistral 5 Nano GGUF-ondersteuning voor Splash 1.9.3 al toe. Test en reageer daar in plaats van een dubbele PR te openen.
 
 ## 2. Wat het voorstel goed ziet en wat verandert
 
 | Onderwerp | Voorstel | Bevinding | Gevolg |
 | --- | --- | --- | --- |
 | Basis | oMLX | Klopt: native app, API, downloader, geheugenbewaking, profielen en agent-integraties bestaan | Behouden |
-| Splash | Al geïntegreerd | Klopt, maar de code is specifiek voor Splash: [`EXTERNAL_ENGINES`](https://github.com/jundot/omlx/blob/2aa6f365e7c83c3632824dbe2afb6b3a1a7e8d77/omlx/engine/splash.py#L124) bevat één engine | Een tweede engine vraagt eerst een refactor |
+| Splash | Al geïntegreerd | Klopt, maar de code is specifiek voor Splash: [`EXTERNAL_ENGINES`](https://github.com/jundot/omlx/blob/2aa6f365e7c83c3632824dbe2afb6b3a1a7e8d77/omlx/engine/splash.py#L124) bevat één engine. Er bestaat al wél een tweede in-process alternatief via hetzelfde `external_engine`-veld: `omlx/engine/transformers_engine.py` (`TRANSFORMERS_ENGINE`, PyTorch MPS, PR #5844). Daarnaast herkent `SPLASH_FAMILIES` op `2aa6f365` Mistral 5 Nano (`NemoChonk`) nog niet; daarvoor staat sinds 28 december [PR #7185](https://github.com/jundot/omlx/pull/7185) open | Geen dubbele PR voor Nano; bij refactor `TransformersEngine` meenemen |
+| Sushi | Nauwelijks genoemd | Zero-Python (Zig + native Metal), MIT, M5-geoptimaliseerd, OpenAI/Anthropic API met `--api-key`/`--api-key-env`, eigen packs voor `qwen4-35b-a3b` (3bpw/4bpw) en `nemochonk-nano` (STQ 2bpw/2.75bpw). [PR #4572](https://github.com/jundot/omlx/pull/4572) staat al sinds 15 oktober open | Meenemen in Fase 0, ruim boven DwarfStar en OXIL |
 | LAMQ | Geen tool calling, batching of prefix-cache | Geldt voor [PR #6343](https://github.com/jundot/omlx/pull/6343). `lamq serve` 0.8.14 heeft wel tool calling en prompt-cache; batching op de Mac alleen voor Inkling | Los proces in plaats van in-process |
 | LAMQ-voorstel | Van 27 december | De PR is van 11 december, [discussie #7131](https://github.com/jundot/omlx/discussions/7131) van 27 december. Nog geen reactie van de maintainer | Aansluiten, geen dubbele PR |
 | llama.cpp | Fallback, later | De maintainer noemde `llama-server` en `ds4-server` zelf als eerste adapters ([PR #1850](https://github.com/jundot/omlx/pull/1850#issuecomment-5225353619)) | Goede testkandidaat voor de generieke laag |
-| Automatische router | Fase 3 | Het bestandsformaat bepaalt meestal al de engine: een LAMQ-pack draait alleen op LAMQ, een GGUF nu alleen op Splash | Later en klein houden |
-| Expert-streaming | Reden voor LAMQ | oMLX heeft zelf [MoE Expert Offload](docs/experimental/MoE_Expert_Offload.md), Splash heeft het ook | Meenemen in de meting |
-| Compacte quantisatie | Reden voor LAMQ | oMLX heeft een eigen trellis-formaat, [oQh](docs/oQ_Quantization.md) | Meenemen in de meting |
-| Colima | Apart meewegen | De geheugengrens van oMLX volgt het vrije geheugen van macOS en ziet Colima dus indirect al | Testen, niet bouwen |
+| Automatische router | Fase 3 | Het bestandsformaat bepaalt meestal al de engine: een LAMQ-pack draait alleen op LAMQ, een STQ-pack op Sushi, een GGUF nu alleen op Splash | Later en klein houden |
+| Expert-streaming | Reden voor LAMQ | oMLX heeft zelf [MoE Expert Offload](docs/experimental/MoE_Expert_Offload.md), Splash heeft het ook (PR #7185 draait Nano zelfs in een 20,1 GiB-budget met SSD-streaming) | Meenemen in de meting |
+| Compacte quantisatie | Reden voor LAMQ | oMLX heeft een eigen trellis-formaat, [oQh](docs/oQ_Quantization.md). Let op: die doc beweert nog dat alleen oMLX `oQh` draait, maar `splash.py` ondersteunt al **oQh v2 vanaf Splash 1.8.2** | Meenemen in de meting |
+| Colima | Apart meewegen | De dynamische geheugengrens van oMLX gebruikt `vm_stat`, **maar** `balanced`/`aggressive` rekenen op 25–50% compressie van actief geheugen van andere apps (zoals Colima's Linux-VM), wat tot swap kan leiden. Alleen `safe` (`reclaim_ratio = 0.0`) doet dat niet, en reserveert 20% = 7,2 GB op 36 GB (blijft **20,8 GB** over, geen 23 GB). Tier `custom` zet de dynamische grens zelfs uit | Testen met `safe` én met `colima stop`/`start` |
+| Multi-endpoint | Alleen via oMLX | Er bestaat op GitHub geen kant-en-klare repo met oMLX + Splash + Sushi + LAMQ samen. [`llama-swap`](https://github.com/mostlygeek/llama-swap) biedt wél zonder fork één OpenAI/Anthropic-endpoint dat elke engine start/stopt | Realistische terugvaloptie zonder onderhoud |
 | Multi-Mac | Latere uitbreiding | [Distributed inference](docs/experimental/distributed-cluster.md) bestaat al, experimenteel. Losse requests verdelen over twee Macs vond ik daar niet | Alleen testen |
 | 95,8% kwaliteitsbehoud | Niet geverifieerd | Niet teruggevonden in de LAMQ-README | Laten vallen |
 
 ## 3. Wat past op onze Macs
 
-Rekenbudget uit het voorstel: 36 GB min 8 GB Colima min 5 GB macOS is 23 GB. De werkelijke Metal-grens meten we in fase 0.
+Rekenbudget uit het voorstel: 36 GB min 8 GB Colima min 5 GB macOS is 23 GB (met oMLX-tier `safe`, 20% = 7,2 GB reserve, is dat **20,8 GB**). De werkelijke Metal-grens meten we in fase 0. Colima zelf is eenvoudig te pauzeren met `colima stop` / `colima start` (Open WebUI stopt dan mee; laad een zwaar model pas ná `colima stop` en ontlaad het vóór `colima start`).
 
 ### Mac Studio, M5 Max, 36 GB
 
 | Model | Engine en bestand | Geheugen | Snelheid volgens de leverancier |
 | --- | --- | ---: | --- |
 | Qwen4-35B-A3B | Splash, `UD-Q4_K_M` (35 GB op schijf) | niet vermeld | 328 tok/s code, 7.500 tok/s lezen bij 8K |
+| Qwen4-35B-A3B | Sushi, STQ `3bpw` / `4bpw` | meten in fase 0 | niet geverifieerd op 36 GB |
 | Qwen4-35B-A3B | LAMQ 14.0GB | 14,0 GB piek | 85 tok/s, 128 met MTP |
-| Mistral 5 Nano | Splash, `UD-IQ2_XXS` (27 GB) | bijna alles, met `--language-only` | 200-205 tok/s code, 145-155 proza |
+| Mistral 5 Nano | Splash, `UD-IQ2_XXS` (27 GB) | ~27,5 GiB piek (met `--language-only`) | 200-205 tok/s code, 145-155 proza |
+| Mistral 5 Nano | Sushi, STQ `2bpw` / `2.75bpw` | ~24–32 GB (meten in fase 0) | niet geverifieerd op 36 GB |
 | Mistral 5 Nano | LAMQ 24GB, `24gb_mac` | 16,2 GB piek | 46 tok/s |
 | DeepSeek V4.1 Flash | alle | zie hieronder | niet zinvol |
 
-Bronnen: [Splash-metingen](https://github.com/incoai/splash/blob/1.9.3/docs/performance.md), [Splash 1.9.3](https://github.com/incoai/splash/blob/1.9.3/docs/release-notes/1.9.3.md) en de [LAMQ-README](https://github.com/ShinMegamiBoson/lookatmyquant).
+Bronnen: [Splash-metingen](https://github.com/incoai/splash/blob/1.9.3/docs/performance.md), [Splash 1.9.3](https://github.com/incoai/splash/blob/1.9.3/docs/release-notes/1.9.3.md), [Sushi](https://github.com/beamivalice/sushi) en de [LAMQ-README](https://github.com/ShinMegamiBoson/lookatmyquant).
 
 - De Splash-cijfers komen van dezelfde configuratie als onze Studio, zonder ander GPU-werk. LAMQ noemt alleen "M5 Max", zonder aantal cores.
 - De bestanden verschillen in quantisatie. De tabel vergelijkt dus geen kwaliteit.
-- **Hier zit de kans voor LAMQ:** Nano past op Splash alleen volledig als er vrijwel niets anders draait. Met Colima erbij zal Splash waarschijnlijk experts van de externe SSD moeten lezen, terwijl LAMQ 16,2 GB opgeeft. Fase 0 moet dat uitwijzen.
+- **Twee duidelijke scenario's op 36 GB:**
+  - **Colima uit (`colima stop`):** Splash 1.9.3 met `UD-IQ2_XXS` (`--language-only`) wint op papier ruim op snelheid (~200 tok/s code). Tot [PR #7185](https://github.com/jundot/omlx/pull/7185) gemerged is, draait dat los via `splash serve`.
+  - **Colima aan:** Splash zit op ~27,5 GiB en moet dan experts van SSD streamen (in PR #7185 lukte `IQ3_XXS` op een 48 GB M4 Pro overigens wel binnen 20,1 GiB met SSD-streaming, maar op een snelle interne SSD). Hier moeten **LAMQ `24gb_mac`**, **Sushi STQ** én **Qwen4-35B-A3B** (vaak scherper en sneller dan een tot ~2-bit platgedrukte 95B) tegen elkaar gemeten worden.
 
 ### MacBook Air, M5, 24 GB
 
-Splash mat Qwen4 `UD-Q4_K_M` op 57-72 tok/s op een M6 met 24 GB; de helft van de experts blijft daar op SSD. Voor de M5 Air zijn er geen cijfers. LAMQ 11.8GB en 14.0GB zijn hier de tegenkandidaten.
+Splash mat Qwen4 `UD-Q4_K_M` op 57-72 tok/s op een M6 met 24 GB; de helft van de experts blijft daar op SSD. Voor de M5 Air zijn er geen cijfers. Sushi `qwen4-35b-a3b:3bpw` en LAMQ 11.8GB / 14.0GB zijn hier de tegenkandidaten.
 
 ### DeepSeek V4.1 Flash valt af
 
@@ -63,6 +70,8 @@ Splash mat Qwen4 `UD-Q4_K_M` op 57-72 tok/s op een M6 met 24 GB; de helft van de
 - DwarfStar richt zich voor DeepSeek op 96 GB of meer en adviseert SSD-streaming zelfs op 128 GB.
 
 ### Externe SSD van circa 1.000 MB/s
+
+**Zet de 1–2 actief gebruikte modelpacks bij voorkeur op de interne SSD** en gebruik de externe schijf als archief/koude opslag. Elke vorm van SSD-streaming (LAMQ-splits, Splash expert-streaming, oMLX MoE Expert Offload) wordt op 1.000 MB/s fors afgeremd.
 
 De LAMQ-splitversies van Qwen4 lezen veel per token. In de stand `fast` is dat 79 MB, in `stock` omgerekend circa 143 MB. Bij 1.000 MB/s ligt het plafond dan rond 12 en 7 tok/s (eigen berekening). Kies op deze schijf dus versies die volledig in het geheugen passen. Nano met `24gb_mac` leest 10,4 MB per token en heeft dat probleem veel minder.
 
@@ -73,15 +82,16 @@ De LAMQ-splitversies van Qwen4 lezen veel per token. In de stand `fast` is dat 7
 
 ### Licenties
 
-oMLX, Splash en OXIL zijn Apache-2.0; LAMQ, llama.cpp en DwarfStar zijn MIT. Mistral 5 Nano heeft een eigen licentie: een aparte overeenkomst is nodig bij Model-as-a-Service of een jaaromzet boven 1 miljard dollar.
+oMLX, Splash en OXIL zijn Apache-2.0; Sushi, LAMQ, llama.cpp en DwarfStar zijn MIT. Mistral 5 Nano heeft een eigen licentie: een aparte overeenkomst is nodig bij Model-as-a-Service of een jaaromzet boven 1 miljard dollar.
 
 ## 4. Wat upstream wil
 
 - **8 augustus:** de maintainer overweegt een algemene laag voor externe engines. De gebruiker installeert de engine zelf; oMLX start, bewaakt en stopt hem. Voorwaarden: een voorzichtige geheugenreservering, één externe engine tegelijk, en MLX-modellen eerst ontladen.
 - **26 oktober:** bij [Sushi](https://github.com/jundot/omlx/discussions/4721) schrijft hij dat elke externe engine extra onderhoud is en dat Splash daar al veel van vraagt. [PR #4572](https://github.com/jundot/omlx/pull/4572) (2.290 regels) staat sinds 15 oktober open.
 - **3 november:** gebruiker publicExcess stelt in dezelfde discussie een gedeelde `ExternalEngine`-basis voor met een JSON-bestand per engine, en heeft die lokaal werken. De maintainer heeft daar nog niet op gereageerd. Een andere gebruiker steunde het idee op 28 december.
+- **28 december:** [PR #7185](https://github.com/jundot/omlx/pull/7185) (`feat(splash): serve Mistral 5 Nano GGUFs through Splash 1.9.3`) staat open — klein (~232 toevoegingen), GGUF-only, getest op een M4 Pro 48 GB. Kleine, gerichte Splash-PR's worden vlot gemerged (`#6681`, `#6475`, `#6267`, `#6069`).
 
-**Conclusie:** een losse LAMQ-engine maakt weinig kans. Een gedeelde basis die het onderhoud verlaagt, past bij wat hij zelf beschreef.
+**Conclusie:** een losse Sushi-, LAMQ- of OXIL-engine maakt weinig kans zolang de Sushi-PR zelf al maanden blijft liggen. Alleen een kleine, gedeelde basis (samen met publicExcess) of een gerichte Splash-PR past bij wat upstream accepteert.
 
 ### Regels die ons direct raken
 
@@ -138,10 +148,12 @@ class ExternalEngineAdapter(Protocol):
 ### Ontwerpregels
 
 - Eén externe engine tegelijk in de eerste versie.
-- Reserveer geheugen vooraf en controleer daarna het echte gebruik van de procesgroep. De maintainer zag bij DwarfStar 57 MB RSS voor een model van 95 GB, dus RSS is onbruikbaar.
+- Reserveer geheugen vooraf en controleer daarna het echte gebruik van de procesgroep. De maintainer zag bij DwarfStar 57 MB RSS voor een model van 95 GB, dus RSS is onbruikbaar. Splash gebruikt daarom `max(sum(get_phys_footprint(pids)), status.memory_actual.current_bytes or weights_bytes)` (`splash.py:2178-2189`); het adapter-contract heeft dus ook een `process_memory_bytes()`-hook nodig (én een request-body-hook, omdat Splash in `_stream()` nu hard `thinking_token_budget`, `cache_salt` en `return_progress: True` meestuurt).
+- Strip in de gedeelde basis standaard `PYTHONHOME`, `PYTHONPATH`, `PYTHONDONTWRITEBYTECODE` en `PYTHONNOUSERSITE` (zoals `_splash_env` nu doet), zodat oMLX's gebundelde interpreter geen losse Python-engines stukmaakt.
 - Een functie die een engine mist, wordt gemeld en niet stil genegeerd.
 - Startcommando's komen alleen uit een lokaal bestand van de gebruiker. Ze zijn **niet** via de admin-API of webinterface te wijzigen, want dan kan iedereen met de API-sleutel programma's starten.
-- Elke engine krijgt een eigen omgeving. oMLX vereist exact `mlx==0.33.0`, LAMQ installeert MLX zonder vaste versie.
+- Elke Python-engine krijgt een eigen omgeving. oMLX vereist exact `mlx==0.33.0`, LAMQ installeert MLX zonder vaste versie. Sushi heeft geen Python nodig.
+- Houd bij een refactor rekening met `omlx/engine/transformers_engine.py` (`TRANSFORMERS_ENGINE`, in-process PyTorch MPS), dat nu hetzelfde `model_settings.external_engine`-veld gebruikt.
 
 ### Aandachtspunten van LAMQ 0.8.14
 
@@ -161,13 +173,13 @@ Gecontroleerd in de broncode:
 
 ### Fase 0: meten zonder te bouwen
 
-Doel: vaststellen of LAMQ iets toevoegt. Er is geen code voor nodig.
+Doel: eerst met een **snelle 30-minuten rooktest** (Colima aan, 2–3 echte OpenCode-taken + swap checken) vaststellen of Sushi of LAMQ iets toevoegt naast Splash en oMLX/Qwen4. Pas als daar een duidelijk verschil uitkomt, draai je de volledige vergelijking hieronder. Er is geen code voor nodig.
 
 - [ ] oMLX (laatste stabiele versie, nu 0.8.9) en Splash 1.9.3 installeren op de Mac Studio.
-- [ ] LAMQ in een eigen omgeving installeren.
-- [ ] Modellen en `HF_HOME` op de externe SSD zetten.
+- [ ] Sushi installeren en LAMQ in een eigen Python-omgeving installeren.
+- [ ] Actieve 1–2 modelpacks op de **interne SSD** zetten (indien ruimte); archief en `HF_HOME` voor overige downloads op de externe SSD.
 - [ ] De Metal-grens, leessnelheid van de SSD en swap in rust vastleggen.
-- [ ] De vijf configuraties hieronder meten, met Colima uit en met Colima op 8 GB.
+- [ ] Eerst de rooktest doen (Nano op Splash, Sushi en LAMQ, plus Qwen4-35B-A3B, met Colima op 8 GB), daarna eventueel de volledige matrix met Colima uit en aan.
 
 ```bash
 brew install --cask omlx
@@ -177,36 +189,41 @@ uv pip install --python ~/.omlx/engines/lamq/bin/python lookatmyquant==0.8.14
 
 export HF_HOME=/Volumes/<externe-ssd>/huggingface
 
-# Eén tegelijk draaien
+# Eén tegelijk draaien (--max-cache-disk 0 voorkomt stille auto-cache op interne SSD)
 splash serve --model unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF:UD-IQ2_XXS \
-  --language-only --host 127.0.0.1 --port 8101
+  --language-only --max-cache-disk 0 --host 127.0.0.1 --port 8101
+# Controleer vooraf of --prompt-cache in LAMQ 0.8.14 standaard aan staat, zet hem anders expliciet
 ~/.omlx/engines/lamq/bin/lamq serve shinmegamiboson/Mistral-5-Nano-LookAtMyQuant-24GB \
   --preset 24gb_mac --context 65536 --port 8102
+# Sushi (gebruik --api-key-env voor beveiligde lokale/remote toegang)
+sushi serve <nemochonk-nano-stq-pack> --port 8103
 ```
 
 | # | Model | Engine |
 | --- | --- | --- |
 | 1 | Qwen4 `UD-Q4_K_M` | Splash |
-| 2 | Qwen4, een MLX-versie van vergelijkbare grootte | oMLX zelf |
-| 3 | Qwen4 LAMQ 14.0GB | `lamq serve` |
-| 4 | Nano `UD-IQ2_XXS` | Splash |
-| 5 | Nano LAMQ 24GB, `24gb_mac` | `lamq serve` |
+| 2 | Qwen4, een MLX-versie met vooraf gekozen grootte (bijv. oQ4e of oQ3e, noteer exact) | oMLX zelf |
+| 3 | Qwen4 STQ `3bpw` of `4bpw` | `sushi serve` |
+| 4 | Qwen4 LAMQ 14.0GB | `lamq serve` |
+| 5 | Nano `UD-IQ2_XXS` | Splash |
+| 6 | Nano STQ `2bpw` / `2.75bpw` | `sushi serve` |
+| 7 | Nano LAMQ 24GB, `24gb_mac` | `lamq serve` |
 
-Per meting vastleggen: versies, bestand, context, sampling, koude of warme cache, tijd tot eerste token bij 2K en 32K, tok/s, piekgeheugen, toename van swap, en 20 vaste agent-taken met tool calls. Draai elke snelheidsmeting drie keer en noteer de mediaan.
+Per meting vastleggen: versies, bestand, interne/externe SSD, context, sampling, koude of warme cache, tijd tot eerste token bij 2K en 32K, tok/s, piekgeheugen, toename van swap, en een vaste set agent-taken met tool calls (bij 20 taken is een verschil van 3 taken ruisgevoelig — houd `temperature=0` aan of herhaal/vergroot de set). Draai elke snelheidsmeting drie keer en noteer de mediaan.
 
-**Beslismoment A.** We gaan door met LAMQ als het met Colima aan minstens één van deze punten haalt:
+**Beslismoment A.** We gaan door met Sushi of LAMQ als een van beide met Colima aan minstens één van deze punten haalt:
 
-- het blijft zonder extra swap waar Splash dat niet doet, of waar Splash onder 30 tok/s zakt;
-- het lost minstens 3 van de 20 agent-taken meer op bij gelijk of lager geheugengebruik.
+- het blijft zonder extra swap waar Splash (en Qwen4 op Splash/oMLX) dat niet doet, of waar Splash onder 30 tok/s zakt;
+- het lost reproduceerbaar en duidelijk meer echte agent-taken op bij gelijk of lager geheugengebruik dan zowel Splash als Qwen4-35B-A3B.
 
-Haalt LAMQ geen van beide, dan stopt het LAMQ-deel. We gebruiken dan oMLX met Splash en eventuele verbeteringen gaan als kleine PR's naar upstream. De drempels zijn een voorstel; pas ze aan **voor** de meting, niet erna.
+Haalt geen van beide dat, dan stoppen we met extra engines en gebruiken we oMLX met Splash (`colima stop` voor Nano zonder SSD-streaming). De drempels zijn een voorstel; pas ze aan **voor** de meting, niet erna.
 
 ### Fase 1: fork en werkwijze
 
 - [x] Fork gemaakt van `jundot/omlx`.
 - [x] `main` is een exacte kopie van upstream. Daar komt nooit eigen werk op.
 - [x] Branch `2631` bevat dit plan en later alleen wat upstream niet wil.
-- [ ] Actions inschakelen via het tabblad Actions en alleen `ci.yml` actief laten. Standaard macOS-runners zijn gratis voor publieke repo's.
+- [ ] Actions inschakelen via het tabblad Actions en alleen `ci.yml` actief laten. Standaard macOS-runners zijn gratis voor publieke repo's; let wel op dat `ci.yml` een dagelijkse `cron: "0 9 * * *"` bevat (4 macOS-jobs/dag: Python 3.11–3.13 + `macos-26` Xcode build) — zet die schedule op de fork eventueel uit.
 - [ ] De testsuite één keer op ongewijzigde `main` draaien als nulmeting.
 
 ```bash
@@ -224,30 +241,31 @@ git checkout -b feat/<onderwerp> upstream/main
 gh workflow run ci.yml --repo Daltonganger/omlx --ref feat/<onderwerp>
 ```
 
-Synchroniseer minstens wekelijks. Upstream kreeg in de laatste 30 dagen 611 commits, en `splash.py` is sinds 1 oktober 53 keer gewijzigd.
+Synchroniseer minstens wekelijks zolang `2631` alleen documentatie bevat, en **vóór elk werkblok/PR** zodra we code aanraken. Upstream kreeg in de laatste 30 dagen 611 commits (~20/dag), en `splash.py` is sinds 1 oktober 53 keer gewijzigd.
 
 **Klaar als** de nulmeting groen is, of als bekend is welke tests ook upstream falen.
 
 ### Fase 2: afstemmen met upstream
 
+- [ ] [PR #7185](https://github.com/jundot/omlx/pull/7185) testen op onze 36 GB Mac Studio (eventueel ook met externe SSD) en resultaten plaatsen — geen dubbele PR voor Nano op Splash openen.
 - [ ] In [#4721](https://github.com/jundot/omlx/discussions/4721) vragen of een gedeelde basis welkom is, met de resultaten van fase 0.
-- [ ] publicExcess vragen of de bestaande uitwerking gedeeld kan worden, zodat we samen één PR maken.
+- [ ] publicExcess vragen of de bestaande uitwerking gedeeld kan worden, zodat we samen één PR maken (en geen 4e losse PR openen naast #4572 en #6343).
 - [ ] In [#7131](https://github.com/jundot/omlx/discussions/7131) de route via `lamq serve` voorleggen aan de auteur van PR #6343.
-- [ ] Vragen welke tweede engine de maintainer als bewijs wil: `llama-server` of LAMQ.
+- [ ] Vragen welke tweede engine de maintainer als bewijs wil: `llama-server`, Sushi of LAMQ.
 
 **Beslismoment B.**
 
 | Reactie | Vervolg |
 | --- | --- |
 | Akkoord | Fase 3 als PR's naar upstream |
-| Alleen de basis, geen LAMQ | Basis naar upstream, LAMQ als lokaal configuratiebestand |
+| Alleen de basis, geen extra engines | Basis naar upstream, Sushi/LAMQ als lokaal configuratiebestand |
 | Afwijzing, of na vier weken geen reactie | Terugvaloptie hieronder |
 
-**Terugvaloptie zonder fork:** draai `lamq serve` naast oMLX en voeg het in OpenCode, Vibe en Open WebUI toe als tweede provider. Dat kost geen onderhoud, maar oMLX beheert dan het geheugen van LAMQ niet.
+**Terugvaloptie zonder fork (realistische standaardroute):** draai `splash serve`, `sushi serve` (met `--api-key-env`) en/of `lamq serve` los naast oMLX, eventueel achter [`llama-swap`](https://github.com/mostlygeek/llama-swap) voor één OpenAI/Anthropic-endpoint dat automatisch het juiste model start en stopt. Dat kost geen rebase-onderhoud, maar `llama-swap` kent macOS's `vm_stat`/Colima-druk niet.
 
 ### Fase 3: gedeelde engine-laag
 
-Twee opeenvolgende PR's, elk onder 1.000 regels.
+Waarschijnlijk groter dan twee kleine PR's: `splash` / `external_engine` zit verspreid over ~30 bestanden (`routes.py`: 101 hits, `engine_pool.py`: 80, `_settings.html`: 78, `IntegrationsScreen.swift`: 67, `splash.py`: 61, `IntegrationsScreenVM.swift`: 58, `dashboard.js`: 54, `settings.py`: 45). Houd PR 1 (Python-basis) onder 1.000 regels; PR 2 met web- en macOS-UI wordt al snel groter en vraagt eerst akkoord uit fase 2.
 
 **PR 1: basis zonder gedragsverandering**
 
@@ -290,19 +308,22 @@ Alleen na een positief beslismoment A.
 
 ### Fase 5: dagelijks gebruik
 
-- [ ] oMLX-profielen maken: `zuinig` voor naast Colima, `snel` voor exclusief gebruik. Dit kan met bestaande functies.
+- [ ] oMLX-profielen maken: `zuinig` voor naast Colima (let op: gebruik tier `safe`, niet `custom`, als je de dynamische `vm_stat`-grens wilt behouden), `snel` voor exclusief gebruik (`colima stop`). Dit kan met bestaande functies.
 - [ ] OpenCode en Vibe koppelen via de ingebouwde integraties; Open WebUI via het API-adres.
 - [ ] Open WebUI draait in een container en kan `127.0.0.1` van de Mac niet gebruiken. Gebruik het hostadres van Colima en zet een API-sleutel op oMLX.
 - [ ] Per engine streaming, tool calls, structured output, annuleren en contextmeldingen controleren.
-- [ ] De metingen van fase 0 herhalen via oMLX, zodat de overhead zichtbaar is.
+- [ ] De metingen van fase 0 herhalen via oMLX, zodat de overhead zichtbaar is (voor Nano/Splash is daarvoor [PR #7185](https://github.com/jundot/omlx/pull/7185) nodig).
 - [ ] Eén opslaglimiet bepalen. De SSD-cache van Splash geldt **per model**, dus drie modellen met 100 GB kunnen 300 GB innemen.
 
-### Fase 6: alleen bij aangetoond nut
+### Fase 6: prioriteitsvolgorde en alleen bij aangetoond nut
+
+Rangorde van mogelijke extra engines naast oMLX/Splash: **Sushi → LAMQ → llama.cpp → OXIL → DwarfStar**.
 
 | Onderdeel | Pas beginnen als |
 | --- | --- |
+| Sushi | Fase 0 laat winst zien op 24/36 GB (vooral met Colima aan). Tot upstream beweegt: los via `sushi serve` of `llama-swap` |
 | llama.cpp | Een gewenst GGUF-model niet op Splash draait |
-| OXIL | Er een versie is die op 36 GB beter presteert dan Splash en LAMQ. Het project bestaat sinds 12 december; het eigen Nano-pack is bedoeld voor 48 GB. In de servercode vond ik geen API-sleutel |
+| OXIL | Er een versie is die op 36 GB beter presteert dan Splash, Sushi en LAMQ. Het project bestaat sinds 12 december; het eigen Nano-pack is bedoeld voor 48 GB. In de servercode vond ik geen API-sleutel |
 | Automatische keuze | Er modellen zijn die op twee engines draaien en waarvan we metingen hebben |
 | Multi-Mac | Een model op geen van beide Macs apart past. Begin dan met de bestaande clusterfunctie |
 | DwarfStar | Er een Mac met minstens 96 GB is |
@@ -330,4 +351,5 @@ Code schrijven is niet de bottleneck. De doorlooptijd zit in modeldownloads, met
 
 ## 9. Eerstvolgende stap
 
-Fase 0 op de Mac Studio, te beginnen met configuratie 4 en 5: Mistral 5 Nano op Splash tegenover LAMQ, met Colima aan. Die vergelijking bepaalt of de rest van het LAMQ-werk nodig is.
+1. Rooktest van 30 minuten op de Mac Studio (actieve packs liefst op de interne SSD): Mistral 5 Nano op **Splash 1.9.3** (`--language-only --max-cache-disk 0`), **Sushi** (`2bpw`/`2.75bpw`) en **LAMQ** (`24gb_mac`), plus **Qwen4-35B-A3B**, eerst met Colima aan en daarna Nano op Splash met `colima stop`.
+2. Op basis daarvan [PR #7185](https://github.com/jundot/omlx/pull/7185) voorzien van echte 36 GB-metingen — en alleen doorgaan met Sushi/LAMQ als de rooktest een echt gat laat zien.
