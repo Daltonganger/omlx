@@ -1,21 +1,20 @@
 # Stappenplan: oMLX als lokaal AI-platform op Apple Silicon
 
-Peildatum: 28 december 2026. Upstream-commit: [`2aa6f365`](https://github.com/jundot/omlx/commit/2aa6f365e7c83c3632824dbe2afb6b3a1a7e8d77).
+Peildatum: 29 december 2026. Upstream-commit bij start: [`2aa6f365`](https://github.com/jundot/omlx/commit/2aa6f365e7c83c3632824dbe2afb6b3a1a7e8d77).
 
-Dit plan werkt het projectvoorstel "Universele AI-manager voor Apple Silicon" uit en corrigeert het waar de code, de issues of de metingen iets anders laten zien. Cijfers van leveranciers staan als zodanig vermeld. Op onze eigen Macs is nog niets gemeten.
+Dit plan werkt het projectvoorstel "Universele AI-manager voor Apple Silicon" uit en corrigeert het waar de code, de issues of de metingen iets anders laten zien. Cijfers uit hoofdstuk 3b zijn **echte metingen op onze eigen Mac Studio (M5 Max, 36 GB)**.
 
 ## 1. Oordeel
 
-**Haalbaar, als we klein beginnen.** Voortbouwen op oMLX is de juiste keuze. Een eigen app is niet nodig, en een groot deel van het voorstel bestaat al.
+**Haalbaar, en eenvoudiger dan gedacht.** Voortbouwen op oMLX met **Splash 1.9.3** is op onze 36 GB Mac Studio een dikke winnaar.
 
-De volgorde verandert wel:
+Wat we inmiddels bewezen hebben:
 
-1. **Eerst meten, dan bouwen.** Splash 1.9.3 is al getest op een M5 Max met 32 GPU-cores en 36 GB, precies onze Mac Studio. Het haalt daar snelheden die LookAtMyQuant (LAMQ) niet publiceert.
-2. **Sushi en LAMQ allebei meenemen in de vergelijking.** Sushi (`beamivalice/sushi`) is zero-Python (Zig + native Metal), MIT, M5-geoptimaliseerd en biedt API-sleutels. Beide testen we alleen voor het meetbare gat: draaien naast Colima.
-3. **LAMQ koppelen we als los proces**, via `lamq serve`. De bestaande PR laadt het in het oMLX-proces en mist daardoor tool calling en prompt-cache.
-4. **DeepSeek V4.1 Flash valt af** voor deze Macs.
-5. **Reken niet op een snelle merge van een generieke engine-laag.** PR #4572 (Sushi) staat al sinds 15 oktober open; als Sushi al blijft hangen, maken losse PR's voor LAMQ of OXIL vrijwel geen kans. De realistische standaardroute tot upstream beweegt is een losse engine naast oMLX (of achter `llama-swap`), niet een eigen fork.
-6. **Een kleine `NemoChonk`-PR is niet meer nodig:** [PR #7185](https://github.com/jundot/omlx/pull/7185) (28 december) voegt Mistral 5 Nano GGUF-ondersteuning voor Splash 1.9.3 al toe. Test en reageer daar in plaats van een dubbele PR te openen.
+1. **Splash op de interne SSD is allesbepalend.** `Qwen4-35B-A3B` (`AD-IQ4_XS`, 4-bit) haalt **`171 tok/s` decode (`204 tok/s` bij 2×)**, **`5.802 tok/s` prefill**, **`484 ms` TTFT**, **`1024K` context** en **0 MB extra swap** — op *elke* metric sneller dan oMLX's eigen `oQ3e-mtp` (3-bit). `NemoChonk-Nano` (95B, `IQ2_S`) haalt intern **`100 tok/s`** binnen `16,4 GiB` RAM.
+2. **De externe SSD (`Flex`, ~1.000 MB/s) kost 3×–5× snelheid** zodra een engine experts streamt. Gebruik `Flex` als archief en houd actieve modellen op de interne NVMe.
+3. **[PR #7185](https://github.com/jundot/omlx/pull/7185) is op 29 december gemerged** (`1389f9b4`, ná `v0.8.10.dev1`). Tot `v0.8.10.dev2` / `v0.8.10` uitkomt draaien we onze eigen ad-hoc gebouwde `/Applications/oMLX.app` (`v0.8.9` + PR #7185 + Sushi PR #4572 — allebei zonder conflicten!).
+4. **Sushi en LAMQ zijn op 36 GB zonder Colima niet nodig voor snelheid**, maar Sushi ([PR #4572](https://github.com/jundot/omlx/pull/4572)) is nu wel ingebouwd in onze `oMLX.app` zodat we optioneel eigen Sushi-packs kunnen testen (en `sushi_auto_wired_limit` blijft optioneel).
+5. **Colima uitzetten doe je met `brew services stop colima`** (`sh.brew.colima`), anders herstart `launchd` de VM weer.
 
 ## 2. Wat het voorstel goed ziet en wat verandert
 
@@ -58,6 +57,21 @@ Bronnen: [Splash-metingen](https://github.com/incoai/splash/blob/1.9.3/docs/perf
 - **Twee duidelijke scenario's op 36 GB:**
   - **Colima uit (`colima stop`):** Splash 1.9.3 met `UD-IQ2_XXS` (`--language-only`) wint op papier ruim op snelheid (~200 tok/s code). Tot [PR #7185](https://github.com/jundot/omlx/pull/7185) gemerged is, draait dat los via `splash serve`.
   - **Colima aan:** Splash zit op ~27,5 GiB en moet dan experts van SSD streamen (in PR #7185 lukte `IQ3_XXS` op een 48 GB M4 Pro overigens wel binnen 20,1 GiB met SSD-streaming, maar op een snelle interne SSD). Hier moeten **LAMQ `24gb_mac`**, **Sushi STQ** én **Qwen4-35B-A3B** (vaak scherper en sneller dan een tot ~2-bit platgedrukte 95B) tegen elkaar gemeten worden.
+
+### 3b. Echte metingen op onze Mac Studio (M5 Max, 36 GB, 32 GPU-cores, macOS 27.3)
+
+Alle tests draaiden via de ingebouwde oMLX Performance bench (`Code (Python)`, `TG128`), Colima uit, desktop-apps open, Splash 1.9.3 (`--kv-format int8 --activations bf16 --language-only`, zonder `mmproj`).
+
+| Model | Engine | SSD | Budget / piek | `PP1024` TTFT | `PP8192` PP TPS | `PP16384` TG TPS | `2x batch` TG TPS | Extra swap |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Nano Uncensored-IQ2_S` (`26,8 GiB`) | Splash | Extern (`Flex`) | `13,7 GiB` | `13,5 s` | `456 tok/s` | `18,8 tok/s` | `18,8 tok/s` | `+0 MB` |
+| `Nano UD-IQ2_XXS` (`24,9 GiB`) | Splash | Extern (`Flex`) | `16,0 GiB` | `8,1 s` | `648 tok/s` | `32,9 tok/s` | `32,7 tok/s` | `+0 MB` |
+| `Nano Uncensored-IQ2_S` (`26,8 GiB`) | Splash | **Intern** | `16,4 GiB` | **`1,50 s`** | **`3.117 tok/s`** | **`100,4 tok/s`** | **`113,3 tok/s`** | `+0 MB` |
+| `Nano UD-IQ2_XXS` (`24,9 GiB`) | Splash | **Intern** | `15,1 GiB` | **`1,51 s`** | **`2.957 tok/s`** | **`100,9 tok/s`** | **`111,3 tok/s`** | `+0 MB` |
+| `Qwen4 Huihui oQ3e-mtp` (3-bit) | oMLX (MLX+MTP) | **Intern** | `18,7 GB` | `2,46 s` | `3.893 tok/s` | `117,0 tok/s` | `83,9 tok/s` | **`+1.027 MB`** |
+| **`Qwen4 Uncensored AD-IQ4_XS` (4-bit)** | **Splash** | **Intern** | **`20,1 GB`** | **`0,48 s`** | **`4.953 tok/s`** | **`171,0 tok/s`** | **`203,9 tok/s`** | **`+0 MB`** |
+
+*(Voor Nano was `DFlash2` gelijk op origineel vs. abliterated: `2,0–2,8` vs. `2,0–2,9 tok/cycle`. De 4-runs Nano-meting is geplaatst onder [PR #7185](https://github.com/jundot/omlx/pull/7185); PR #7185 is op 29 december gemerged in `main` op `1389f9b4`.)*
 
 ### MacBook Air, M5, 24 GB
 
