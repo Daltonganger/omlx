@@ -73,6 +73,7 @@ Alle tests draaiden via de ingebouwde oMLX Performance bench (`Code (Python)`, `
 | `Nano STQ-2bpw` (95B) | Sushi 1.11.2 | **Intern** | `24,8 GB` | `1,99 s` | `1.460 tok/s` | `45,4 tok/s` | `44,4 tok/s` | `+0 MB` |
 | `Nano Uncensored-IQ2_S` (95B, `21,6 GiB`) | Splash | **Intern** | `21,4 GB` | **`0,92 s`** | **`3.487 tok/s`** | **`123,9 tok/s`** *(32K: `155,1`)* | **`160,8 tok/s`** *(4x: `140,0`)* | **`+0 MB`** |
 | **`Qwen4 Uncensored AD-IQ4_XS` (4-bit, `20,1 GB`)** | **Splash** | **Intern** | **`20,1 GB`** | **`0,48 s`** | **`4.953 tok/s`** | **`171,0 tok/s`** | **`203,9 tok/s`** | **`+0 MB`** |
+| `Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M` (4-bit) | Splash | **Intern** | `18,8–20,1 GB` | `0,94 s` | `1.168 tok/s` | `62,9 tok/s` *(64K: `47,5`)* | `98,3 tok/s` *(4x: `135,9`)* | `+0 MB` |
 | **`Qwen4 Uncensored AD-IQ4_XS` (4-bit, `22,1 GB`)** | **Splash** | **Intern** | **`22,1 GB`** | **`0,52 s`** | **`5.612 tok/s`** | **`161,6–194,4 tok/s`** *(32K: `177,4`, 6.002–6.059 PP)* | — | **`+0 MB`** |
 
 *(Op de `22,1 GB` Qwen4-run piekte `PP1024` zelfs op **`247,1 tok/s`** met `4,6 tok/cycle` DFlash2; in de Splash-log haalde `2x batch` `114` / `150 tok/s` per request (`TTFT 242/546 ms`) en `4x batch` `90–134 tok/s` per request (`TTFT 257/1.087 ms`).)*
@@ -80,6 +81,30 @@ Alle tests draaiden via de ingebouwde oMLX Performance bench (`Code (Python)`, `
 **Eindconclusie na alle runs:** **Splash 1.9.3 op de interne SSD wint op *elke* metric** (1,4×–2,6× sneller dan Sushi 1.11.2 en 1,5×–2,4× sneller dan oMLX `oQ3e-mtp`, met `+0 MB` extra swap). Sushi en een eigen fork (PR #4572) zijn voor snelheid niet nodig; wacht op `v0.8.10.dev2` / `v0.8.10` (met PR #7185 gemerged in `1389f9b4`) en blijf bij de officiële `oMLX.app` + Splash.
 
 *(Voor Nano was `DFlash2` gelijk op origineel vs. abliterated: `2,0–2,8` vs. `2,0–2,9 tok/cycle`. De 4-runs Nano-meting is geplaatst onder [PR #7185](https://github.com/jundot/omlx/pull/7185); PR #7185 is op 29 december gemerged in `main` op `1389f9b4`.)*
+
+### 3c. Quick Intelligence-metingen (Accuracy, Splash 1.9.3)
+
+Alle tests draaiden met `100` vragen per benchmark (`mmlu`, `arc_challenge`, `gsm8k`), `batch_size: 2`, `deterministic`, `enable_thinking: true`, `max_tokens: 8192` (Colima uit).
+
+| Model | MMLU | ARC-Challenge | GSM8K | Totaal (incl. fix) | Truncs | Totaal tijd |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M`** | **93%** *(93,9%)* | 94% *(**96%**)* | **97%** | **284/300** *(**286**)* | **1** | 1.291,6 s (21,5 m) |
+| **`Qwen4-35B-A3B-Uncensored-AD-IQ4_XS`** | **89%** *(89,9%)* | 94% | **97%** | **280/300** *(280)* | **1** | **287,3 s (4,8 m)** |
+| `Nano 5 UD-IQ2_XXS` *(origineel)* | 86% *(86,9%)* | **96%** *(**97%**)* | 96% | 278/300 *(279)* | **1** | 565,7 s (9,4 m) |
+| **`Nano 5 onemunanoyo BF16-Edit`** | 85% *(87,6%)* | 94% *(**96%**)* | 95% | 274/300 *(276)* | 3 | 727,3 s (12,1 m) |
+| `Nano 5 Kujirachan CHiPS` | 78% *(86,7%)* | **96%** *(**97%**)* | 96% *(97,0%)* | 270/300 *(271)* | **11** | 1.054,3 s (17,6 m) |
+| ~~`Nano 5 AtomicChat IQ2_S`~~ | *0%* | — | — | *39/39 MMLU-loops* | *100%* | *afgebroken* |
+
+*(Tussen haakjes bij MMLU/GSM8K = `finished_accuracy` excl. truncations; bij ARC-Challenge = inhoudelijk goed na correctie voor `NYSEDREGENTS`-items waar de prompt om een letter vraagt maar de dataset `1/2/3/4` verwacht. Gemiddelde output-tokens per vraag MMLU/ARC/GSM8K: Qwen4 `192/43/169`, Nano `UD-IQ2_XXS` `539/116/399`, `onemunanoyo BF16-Edit` `869/120/421`, Muse-Glimmer `1.335/281/1.115`, `Kujirachan` `1.643/211/711`.)*
+
+- **`omlx.ai`-links:**
+  - `Muse-Glimmer Q4_K_M`: [MMLU](https://omlx.ai/benchmarks/intelligence/ks73d642) · [ARC](https://omlx.ai/benchmarks/intelligence/o3h99cm0) · [GSM8K](https://omlx.ai/benchmarks/intelligence/df2avevp)
+  - `Qwen4 AD-IQ4_XS`: [MMLU](https://omlx.ai/benchmarks/intelligence/t0f6y24s) · [ARC](https://omlx.ai/benchmarks/intelligence/b2ip6rbp) · [GSM8K](https://omlx.ai/benchmarks/intelligence/6ld5t80y)
+  - `Nano 5 UD-IQ2_XXS`: [MMLU](https://omlx.ai/benchmarks/intelligence/qpwzsw3x) · [ARC](https://omlx.ai/benchmarks/intelligence/c97rhvci) · [GSM8K](https://omlx.ai/benchmarks/intelligence/69lxjfox)
+  - `Nano 5 onemunanoyo BF16-Edit`: [MMLU](https://omlx.ai/benchmarks/intelligence/jznbd9rq) · [ARC](https://omlx.ai/benchmarks/intelligence/obwdqch2) · [GSM8K](https://omlx.ai/benchmarks/intelligence/avujfudm)
+  - `Nano 5 Kujirachan CHiPS`: [MMLU](https://omlx.ai/benchmarks/intelligence/urz5xvq6) · [ARC](https://omlx.ai/benchmarks/intelligence/j9b5sxu0) · [GSM8K](https://omlx.ai/benchmarks/intelligence/ynb2la40)
+- **Beste daily driver:** `Qwen4-35B-A3B-Uncensored-AD-IQ4_XS` (`280/300` in **4,8 min**, 4,5× sneller dan Muse-Glimmer). Voor maximale MMLU-kennis en 64K-context wint `Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M` (`286/300`).
+- **Beste uncensored Nano 5:** `onemunanoyo UD-IQ2_XXS-F32-Edit` met de 34 `F32`-matrices lokaal verliesarm omgezet naar **`BF16`** (Splash 1.9.3 weigert `F32` op projecties). `AtomicChat Uncensored-IQ2_S` is verwijderd wegens 100% `<think>`-loops; `Kujirachan CHiPS` is verwijderd wegens 11 truncations / 17,6 min looptijd.
 
 ### MacBook Air, M5, 24 GB
 
@@ -99,7 +124,7 @@ De LAMQ-splitversies van Qwen4 lezen veel per token. In de stand `fast` is dat 7
 
 ### Abliterated varianten
 
-- **GGUF:** ruim aanbod voor Qwen4 en Mistral 5 Nano, te draaien via Splash of llama.cpp.
+- **GGUF:** ruim aanbod voor Qwen4 en Mistral 5 Nano, te draaien via Splash of llama.cpp. Let bij 2-bit abliterated Nano-builds op `<think>`-loops: AtomicChat `Uncensored-IQ2_S` liep 39/39 keer vast op MMLU; `onemunanoyo UD-IQ2_XXS-F32-Edit` (lokaal geconverteerd naar `BF16` voor Splash 1.9.3) presteerde het best (zie hoofdstuk 3c).
 - **LAMQ:** klein aanbod. De Qwen4-variant van `linboxin` vereist een gepatchte LAMQ op een vaste commit en werkt dus niet met de gewone installatie.
 
 ### Licenties
