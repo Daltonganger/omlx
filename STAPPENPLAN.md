@@ -69,7 +69,11 @@ Alle tests draaiden via de ingebouwde oMLX Performance bench (`Code (Python)`, `
 | `Nano Uncensored-IQ2_S` (`26,8 GiB`) | Splash | **Intern** | `16,4 GiB` | **`1,50 s`** | **`3.117 tok/s`** | **`100,4 tok/s`** | **`113,3 tok/s`** | `+0 MB` |
 | `Nano UD-IQ2_XXS` (`24,9 GiB`) | Splash | **Intern** | `15,1 GiB` | **`1,51 s`** | **`2.957 tok/s`** | **`100,9 tok/s`** | **`111,3 tok/s`** | `+0 MB` |
 | `Qwen4 Huihui oQ3e-mtp` (3-bit) | oMLX (MLX+MTP) | **Intern** | `18,7 GB` | `2,46 s` | `3.893 tok/s` | `117,0 tok/s` | `83,9 tok/s` | **`+1.027 MB`** |
+| `Qwen4 Uncensored STQ-4bpw` (4-bit) | Sushi 1.11.2 | PLE op `Flex` | `20,2 GB` | `1,16 s` | `2.443 tok/s` | `124,5 tok/s` | `120,2 tok/s` | `+0 MB` |
+| `Nano STQ-2bpw` (95B) | Sushi 1.11.2 | **Intern** | `24,8 GB` | `1,99 s` | `1.460 tok/s` | `45,4 tok/s` | `44,4 tok/s` | `+0 MB` |
 | **`Qwen4 Uncensored AD-IQ4_XS` (4-bit)** | **Splash** | **Intern** | **`20,1 GB`** | **`0,48 s`** | **`4.953 tok/s`** | **`171,0 tok/s`** | **`203,9 tok/s`** | **`+0 MB`** |
+
+**Eindconclusie na alle 8 runs:** **Splash 1.9.3 op de interne SSD wint op *elke* metric** (1,4×–2,6× sneller dan Sushi 1.11.2 en 1,5×–2,4× sneller dan oMLX `oQ3e-mtp`, met `+0 MB` extra swap). Sushi en een eigen fork (PR #4572) zijn voor snelheid niet nodig; wacht op `v0.8.10.dev2` / `v0.8.10` (met PR #7185 gemerged in `1389f9b4`) en blijf bij de officiële `oMLX.app` + Splash.
 
 *(Voor Nano was `DFlash2` gelijk op origineel vs. abliterated: `2,0–2,8` vs. `2,0–2,9 tok/cycle`. De 4-runs Nano-meting is geplaatst onder [PR #7185](https://github.com/jundot/omlx/pull/7185); PR #7185 is op 29 december gemerged in `main` op `1389f9b4`.)*
 
