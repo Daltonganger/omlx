@@ -93,9 +93,11 @@ Alle tests draaiden met `100` vragen per benchmark (`mmlu`, `arc_challenge`, `gs
 | `Nano 5 UD-IQ2_XXS` *(origineel)* | 86% *(86,9%)* | **96%** *(**97%**)* | 96% | 278/300 *(279)* | **1** | 565,7 s (9,4 m) |
 | **`Nano 5 onemunanoyo BF16-Edit`** | 85% *(87,6%)* | 94% *(**96%**)* | 95% | 274/300 *(276)* | 3 | 727,3 s (12,1 m) |
 | `Nano 5 Kujirachan CHiPS` | 78% *(86,7%)* | **96%** *(**97%**)* | 96% *(97,0%)* | 270/300 *(271)* | **11** | 1.054,3 s (17,6 m) |
+| **`Inkling-2-Mini nokeepai Unbound v3.1 Q4_K_M`** | **88%** *(88,0%)* | 93% *(**95%**)* | 92% | **273/300** *(**275**)* | **`0`** | **545,2 s (9,1 m)** |
+| `Inkling-2-Mini spellbreak Q4_K_M` | 79% *(94,1%)* | 92% *(94%)* | 95% | 266/300 *(268)* | **17** | 2.479,6 s (41,3 m) |
 | ~~`Nano 5 AtomicChat IQ2_S`~~ | *0%* | — | — | *39/39 MMLU-loops* | *100%* | *afgebroken* |
 
-*(Tussen haakjes bij MMLU/GSM8K = `finished_accuracy` excl. truncations; bij ARC-Challenge = inhoudelijk goed na correctie voor `NYSEDREGENTS`-items waar de prompt om een letter vraagt maar de dataset `1/2/3/4` verwacht. Gemiddelde output-tokens per vraag MMLU/ARC/GSM8K: Qwen4 `192/43/169`, Nano `UD-IQ2_XXS` `539/116/399`, `onemunanoyo BF16-Edit` `869/120/421`, Muse-Glimmer `1.335/281/1.115`, `Kujirachan` `1.643/211/711`.)*
+*(Tussen haakjes bij MMLU/GSM8K = `finished_accuracy` excl. truncations; bij ARC-Challenge = inhoudelijk goed na correctie voor `NYSEDREGENTS`-items waar de prompt om een letter vraagt maar de dataset `1/2/3/4` verwacht. Gemiddelde output-tokens per vraag MMLU/ARC/GSM8K: Qwen4 `192/43/169`, Nano `UD-IQ2_XXS` `539/116/399`, `Inkling Unbound v3.1` `648/120/362`, `onemunanoyo BF16-Edit` `869/120/421`, Muse-Glimmer `1.335/281/1.115`, `Kujirachan` `1.643/211/711`, `Inkling spellbreak` `2.105/289/627`.)*
 
 - **`omlx.ai`-links:**
   - `Muse-Glimmer Q4_K_M`: [MMLU](https://omlx.ai/benchmarks/intelligence/ks73d642) · [ARC](https://omlx.ai/benchmarks/intelligence/o3h99cm0) · [GSM8K](https://omlx.ai/benchmarks/intelligence/df2avevp)
@@ -103,8 +105,31 @@ Alle tests draaiden met `100` vragen per benchmark (`mmlu`, `arc_challenge`, `gs
   - `Nano 5 UD-IQ2_XXS`: [MMLU](https://omlx.ai/benchmarks/intelligence/qpwzsw3x) · [ARC](https://omlx.ai/benchmarks/intelligence/c97rhvci) · [GSM8K](https://omlx.ai/benchmarks/intelligence/69lxjfox)
   - `Nano 5 onemunanoyo BF16-Edit`: [MMLU](https://omlx.ai/benchmarks/intelligence/jznbd9rq) · [ARC](https://omlx.ai/benchmarks/intelligence/obwdqch2) · [GSM8K](https://omlx.ai/benchmarks/intelligence/avujfudm)
   - `Nano 5 Kujirachan CHiPS`: [MMLU](https://omlx.ai/benchmarks/intelligence/urz5xvq6) · [ARC](https://omlx.ai/benchmarks/intelligence/j9b5sxu0) · [GSM8K](https://omlx.ai/benchmarks/intelligence/ynb2la40)
+  - `Inkling-2-Mini nokeepai Unbound v3.1 Q4_K_M`: [MMLU](https://omlx.ai/benchmarks/intelligence/95fgxbau) · [ARC](https://omlx.ai/benchmarks/intelligence/b21pl9s3) · [GSM8K](https://omlx.ai/benchmarks/intelligence/bsyp63y5)
+  - `Inkling-2-Mini spellbreak Q4_K_M`: [MMLU](https://omlx.ai/benchmarks/intelligence/s2n4eyop) · [ARC](https://omlx.ai/benchmarks/intelligence/ag3z62wb) · [GSM8K](https://omlx.ai/benchmarks/intelligence/9g7jjdu3)
 - **Beste daily driver:** `Qwen4-35B-A3B-Uncensored-AD-IQ4_XS` (`280/300` in **4,8 min**, 4,5× sneller dan Muse-Glimmer). Voor maximale MMLU-kennis en 64K-context wint `Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M` (`286/300`).
 - **Beste uncensored Nano 5:** `onemunanoyo UD-IQ2_XXS-F32-Edit` met de 34 `F32`-matrices lokaal verliesarm omgezet naar **`BF16`** (Splash 1.9.3 weigert `F32` op projecties). `AtomicChat Uncensored-IQ2_S` is verwijderd wegens 100% `<think>`-loops; `Kujirachan CHiPS` is verwijderd wegens 11 truncations / 17,6 min looptijd.
+- **Beste uncensored Inkling-2-Mini:** `nokeepai/Inkling-2-Mini-Unbound-v3.1-Q4_K_M` (`+ DFlash2`) — de Prime anti-loop fix gaf **`0` truncations** over alle 300 vragen en won met **`+2,33%`** (`273` vs. `266/300`, `4,5×` sneller) van `spellbreak` (`17` truncations, vooral op MMLU). `spellbreak` is daarna verwijderd (intern + Flex).
+
+### 3d. Coding-benchmarks op onze Mac Studio (Splash 1.9.3)
+
+Alle tests draaiden met `100` taken per benchmark (`humaneval`, `mbpp`, `livecodebench`), `batch_size: 2`, `deterministic`, `enable_thinking: true`, Colima aan + 1 idle `iPhone 17`-simulator, standaard coding-limieten (`8192` voor HumanEval/MBPP, `16384+` voor LiveCodeBench).
+
+| Model | HumanEval | MBPP | LiveCodeBench | **Totaal** | Truncs | Totaal tijd |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **#1 `Muse-Glimmer Q4_K_M`** | 97% *(98,0%)* | 92% *(98,9%)* | **`91%`** *(**97,9%**)* | **`280/300` (`93,3%`)** | **15** | 80,2 min (`4.814,9 s`) |
+| **#2 `Qwen4 AD-IQ4_XS`** | **`98%`** | **`96%`** *(**100%**)* | 74% *(84,1%)* | **`268/300` (`89,3%`)** | 16 | 38,7 min (`2.321,2 s`) |
+| **#3 `Inkling-2-Mini Unbound v3.1 Q4_K_M`** | 97% *(97,0%)* | 87% *(94,6%)* | **83%** *(91,2%)* | **`267/300` (`89,0%`)** | 17 | **`33,1 min` (`1.986,0 s`)** |
+| **#4 `Nano 5 BF16-Edit`** | 95% *(96,0%)* | 88% *(97,8%)* | 75% *(**100%**)* | `258/300` (`86,0%`) | 36 | 123,6 min (`7.416,5 s`) |
+
+*(Gemiddelde output-tokens per taak HumanEval/MBPP/LiveCodeBench: `Inkling Unbound v3.1` `389/1.029/3.502`, `Qwen4` `412/749/3.096`, `Muse-Glimmer` `1.212/1.639/4.347`, `Nano 5 BF16-Edit` `1.112/1.487/6.933`.)*
+
+- **`omlx.ai`-links:**
+  - `Muse-Glimmer Q4_K_M`: [HumanEval](https://omlx.ai/benchmarks/intelligence/e5ph1gd3) · [MBPP](https://omlx.ai/benchmarks/intelligence/28w9pwz2) · [LiveCodeBench](https://omlx.ai/benchmarks/intelligence/o8dfi4kx)
+  - `Qwen4 AD-IQ4_XS`: [HumanEval](https://omlx.ai/benchmarks/intelligence/2wk5kfor) · [MBPP](https://omlx.ai/benchmarks/intelligence/ya0nlfqx) · [LiveCodeBench](https://omlx.ai/benchmarks/intelligence/ao5npu0y)
+  - `Inkling-2-Mini Unbound v3.1 Q4_K_M`: [HumanEval](https://omlx.ai/benchmarks/intelligence/83bnw05k) · [MBPP](https://omlx.ai/benchmarks/intelligence/ulod2kzu) · [LiveCodeBench](https://omlx.ai/benchmarks/intelligence/vzlavfa9)
+  - `Nano 5 BF16-Edit`: [HumanEval](https://omlx.ai/benchmarks/intelligence/ww1unvgt) · [MBPP](https://omlx.ai/benchmarks/intelligence/o9e0ui73) · [LiveCodeBench](https://omlx.ai/benchmarks/intelligence/4553lk0k)
+- **Conclusie programmeren op 36 GB:** `Muse-Glimmer Q4_K_M` is de duidelijke #1 voor moeilijke code (**`91/100` LiveCodeBench**, **`280/300`**). `Inkling-2-Mini Unbound v3.1 Q4_K_M` is de **snelste** coder (`33,1 min`), compact (`16,5 GiB`) en scoort **`+9%`** boven `Qwen4` op LiveCodeBench (`83` vs. `74`). `Qwen4 AD-IQ4_XS` wint `HumanEval` (`98`) en `MBPP` (`96`) met minste tokens. `Nano 5 BF16-Edit` eindigt 4e (`258/300`, `36` truncs, `3,7×` trager dan Inkling).
 
 ### MacBook Air, M5, 24 GB
 
@@ -124,7 +149,7 @@ De LAMQ-splitversies van Qwen4 lezen veel per token. In de stand `fast` is dat 7
 
 ### Abliterated varianten
 
-- **GGUF:** ruim aanbod voor Qwen4 en Mistral 5 Nano, te draaien via Splash of llama.cpp. Let bij 2-bit abliterated Nano-builds op `<think>`-loops: AtomicChat `Uncensored-IQ2_S` liep 39/39 keer vast op MMLU; `onemunanoyo UD-IQ2_XXS-F32-Edit` (lokaal geconverteerd naar `BF16` voor Splash 1.9.3) presteerde het best (zie hoofdstuk 3c).
+- **GGUF:** ruim aanbod voor Qwen4, Inkling-2-Mini en Mistral 5 Nano, te draaien via Splash of llama.cpp. Let bij abliterated reasoning-modellen op `<think>`-loops: AtomicChat Nano `Uncensored-IQ2_S` liep 39/39 keer vast op MMLU (`onemunanoyo BF16-Edit` presteerde het best); bij Inkling-2-Mini won `nokeepai Unbound v3.1` (`0` truncs op Quick Intelligence vs. `17` bij `spellbreak`, zie hoofdstuk 3c–3d).
 - **LAMQ:** klein aanbod. De Qwen4-variant van `linboxin` vereist een gepatchte LAMQ op een vaste commit en werkt dus niet met de gewone installatie.
 
 ### Licenties
